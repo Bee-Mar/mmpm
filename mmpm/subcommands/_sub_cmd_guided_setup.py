@@ -5,8 +5,8 @@ from os import getenv
 from pathlib import Path
 from shutil import which
 
-from mmpm.constants import color, paths
-from mmpm.env import MMPMEnv
+from mmpm.constants import color
+from mmpm.env import MMPMEnv, write_env_file
 from mmpm.log.factory import MMPMLogFactory
 from mmpm.magicmirror.database import MagicMirrorDatabase
 from mmpm.subcommands.sub_cmd import SubCmd
@@ -98,8 +98,8 @@ class GuidedSetup(SubCmd):
 
         install_autocomplete = confirm("Would you like to setup tab-autocomplete for the MMPM CLI?")
 
-        with open(paths.MMPM_ENV_FILE, "w", encoding="utf-8") as env:
-            json.dump(
+        write_env_file(
+            json.dumps(
                 {
                     self.env.MMPM_MAGICMIRROR_ROOT.name: str(magicmirror_root),
                     self.env.MMPM_MAGICMIRROR_URI.name: magicmirror_uri,
@@ -107,9 +107,9 @@ class GuidedSetup(SubCmd):
                     self.env.MMPM_MAGICMIRROR_DOCKER_COMPOSE_FILE.name: str(magicmirror_docker_compose_file),
                     self.env.MMPM_IS_DOCKER_IMAGE.name: bool(mmpm_is_docker_image),
                 },
-                env,
                 indent=2,
             )
+        )
 
         message = "Based on your responses, your environment variables have been set as:"
         line_break = color.b_green("-" * len(message))

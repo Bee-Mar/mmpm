@@ -4,8 +4,7 @@ from flask import Blueprint, Response, request
 
 from mmpm.api.constants import http
 from mmpm.api.endpoints.endpoint import Endpoint
-from mmpm.constants import paths
-from mmpm.env import MMPM_DEFAULT_ENV, MMPM_ENV_DESCRIPTIONS, MMPMEnv
+from mmpm.env import MMPM_DEFAULT_ENV, MMPM_ENV_DESCRIPTIONS, MMPMEnv, write_env_file
 from mmpm.log.factory import MMPMLogFactory
 
 logger = MMPMLogFactory.get_logger(__name__)
@@ -71,13 +70,12 @@ class Env(Endpoint):
 
             updated_env = request.get_json()["env"]
 
-            with open(paths.MMPM_ENV_FILE, "w", encoding="utf-8") as env:
-                try:
-                    json.dump(updated_env, env, indent=2)
-                except Exception as error:
-                    message = f"Failed to updated env: {error}"
-                    logger.error(message)
-                    return self.failure(message)
+            try:
+                write_env_file(json.dumps(updated_env, indent=2))
+            except Exception as error:
+                message = f"Failed to updated env: {error}"
+                logger.error(message)
+                return self.failure(message)
 
             logger.info(f"Updating MMPM Env with {updated_env}")
             return self.success({"updated": True})

@@ -1,4 +1,5 @@
 import json
+import os
 from os.path import getmtime
 from pathlib import Path
 
@@ -30,6 +31,34 @@ MMPM_ENV_DESCRIPTIONS: dict = {
     "MMPM_UI_API_BASE_URL": "Override the base URL the web UI uses to reach the MMPM REST API. Set this when the UI is served behind a reverse proxy at a custom path.",
     "MMPM_UI_SOCKET_URL": "Override the WebSocket URL the web UI uses to connect to the MMPM API. Required when a reverse proxy handles WebSocket connections on a non-default path.",
 }
+
+
+def write_env_file(contents: str) -> None:
+    """
+    Replaces the contents of the MMPM_ENV_FILE in one atomic step.
+
+    Each MMPM process (API, UI, repeater, log server) reads the file when it starts, and they usually start
+    together. Writing the file in place let a process read it while another one had just emptied it, which reset
+    the values to their defaults or left stray bytes at the end of the file.
+
+    Parameters:
+        contents (str): the complete JSON text of the file
+
+    Returns:
+        None
+    """
+    tmp_file = paths.MMPM_ENV_FILE.with_name(f".{paths.MMPM_ENV_FILE.name}.{os.getpid()}.tmp")
+
+    with open(tmp_file, "w", encoding="utf-8") as tmp:
+        tmp.write(contents)
+
+    try:
+        os.replace(tmp_file, paths.MMPM_ENV_FILE)
+    except OSError:  # the file itself is bind-mounted (e.g. into a container), so it can't be replaced
+        tmp_file.unlink(missing_ok=True)
+
+        with open(paths.MMPM_ENV_FILE, "w", encoding="utf-8") as env:
+            env.write(contents)
 
 
 class EnvVar:
@@ -132,19 +161,23 @@ class MMPMEnv(Singleton):
         env_vars = {}
 
         with open(paths.MMPM_ENV_FILE, "r", encoding="utf-8") as env_file:
-            try:
-                env_vars = json.load(env_file)
-            except json.JSONDecodeError:
-                pass
+            current = env_file.read()
 
-            for key, value in MMPM_DEFAULT_ENV.items():
-                if key not in env_vars:
-                    env_vars[key] = value
+        try:
+            env_vars = json.loads(current)
+        except json.JSONDecodeError:
+            pass
+
+        for key, value in MMPM_DEFAULT_ENV.items():
+            if key not in env_vars:
+                env_vars[key] = value
 
         env_vars["MMPM_MAGICMIRROR_ROOT"] = str(env_vars["MMPM_MAGICMIRROR_ROOT"])
+        contents = json.dumps(env_vars, indent=2)
 
-        with open(paths.MMPM_ENV_FILE, "w", encoding="utf-8") as env:
-            json.dump(env_vars, env, indent=2)
+        # every MMPM process runs this when it starts, so only write when something changed
+        if contents != current:
+            write_env_file(contents)
 
         mtime: float = getmtime(paths.MMPM_ENV_FILE)
 
